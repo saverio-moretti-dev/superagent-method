@@ -3,7 +3,7 @@
 
 Eventi (in settings.json, stesso comando per tutti): UserPromptSubmit, PostToolUse, PreToolUse, Stop.
 
-Coordinatore (nomi in `coordinatori`), soglie 150/175/200K:
+Coordinatore (nomi in `coordinatori`, ciascuno anche con «-2»: SUPERAGENTE-2), soglie 150/175/200K:
   >=150K  avviso una volta (poi ogni 30 min): finisci i lavori in corso, niente pausa; appena fermo /passaggio.
   >=175K  sollecito a ogni messaggio e ogni 5 min fra gli strumenti; a fine turno rimanda indietro una volta ogni 10 min.
   >=200K  blocco: PreToolUse nega tutto tranne gli strumenti del passaggio; a fine turno rimanda indietro una volta.
@@ -366,6 +366,13 @@ def senza_scheda(c, nome, tty, sid, nota):
     return f"Riavvio non lanciato: il coordinatore {nome} e' {perche}. Serve SUP-2 (pulsante nella Regia)."
 
 
+def e_coordinatore(c, nome):
+    """Un nome in `coordinatori` vale anche con «-2»: la riserva del SUP (SUP-2) e' SUPERAGENTE-2. 12/12: la config
+    diceva solo SUPERAGENTE, il SUP-2 passava per agente e il riavvio delle 02:26 non e' partito (fermo fino alle 09:43)."""
+    nomi = {x.upper() for x in c["coordinatori"]}
+    return nome.upper() in nomi | {x + "-2" for x in nomi}
+
+
 def lancia_riavvio(c, nome, sid, nota, cartella=None):
     """cartella None = coordinatore (--sup, trascrivi + pausa); altrimenti agente (/exit + claude -n in cartella)."""
     tty = tty_claude()
@@ -528,7 +535,7 @@ def main():
     if not nome:
         return
     s["nome"], s["k"] = nome, k
-    coord = nome.upper() in {x.upper() for x in c["coordinatori"]}
+    coord = e_coordinatore(c, nome)
     try:
         if coord:
             coordinatore(c, d, ev, s, nome, k, sid)

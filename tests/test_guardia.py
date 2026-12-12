@@ -200,6 +200,24 @@ class Guardia(unittest.TestCase):
         self.hook("Stop", "AGENTE-T", 160)
         self.assertEqual(len(self.lanci()), 1)
 
+    # --- SUPERAGENTE-2 (12/12: config con solo SUPERAGENTE, riavvio delle 02:26 mancato) ---
+    def test_coordinatore_con_meno_2_e_coordinatore(self):
+        self.nota("COORD-T-2")
+        self.hook("Stop", "COORD-T-2", 160)
+        l = self.lanci()
+        self.assertEqual(len(l), 1)
+        self.assertIn("--sup", l[0], "COORD-T-2 riavviato come agente")
+
+    def test_coordinatore_con_meno_2_blocca_a_210k(self):
+        self.assertTrue(self.negato(self.hook("PreToolUse", "COORD-T-2", 210, tool_name="Bash", tool_input={"command": "make"})))
+
+    def test_altro_suffisso_resta_agente(self):
+        self.nota("COORD-T-3")
+        self.hook("Stop", "COORD-T-3", 160)
+        l = self.lanci()
+        self.assertEqual(len(l), 1)
+        self.assertNotIn("--sup", l[0])
+
     # --- doppio riavvio (SUP 13/11 22:37:42 / 22:38:23) ---
     def test_secondo_stop_stessa_sessione_nota_toccata(self):
         n = self.nota("COORD-T")
