@@ -8,6 +8,7 @@ sessione lavorava: il testo entrava in coda e un /clear cancellava il contesto s
 Uso:
   riavvia.py NOME TTY CARTELLA                 agente: /exit, poi  cd CARTELLA && claude -n NOME … "/riparti NOME"
   riavvia.py SUPERAGENTE TTY --sup             SUP: /clear, poi "/riparti superagente" (stessa sessione)
+                                               (anche SUPERAGENTE-2: «/riparti superagente-2»)
   opzioni:  --attendi MIN   aspetta fino a MIN minuti che le guardie siano verdi (al posto dei vecchi «until … sleep»)
             --prova         controlla e dice cosa farebbe, senza scrivere niente nella scheda
             --senza-ferma   niente passo h (TaskStop/CronDelete prima del riavvio)
@@ -961,8 +962,9 @@ def main(a):
     cartella = a[2] if len(a) > 2 else None
     if not sup and not cartella:
         esci("manca CARTELLA (per il SUP: --sup)", 1)
-    if sup and nome != "SUPERAGENTE" and not (os.environ.get("RIAVVIA_PROVA") == "1" and nome.startswith("PROVA-")):
-        esci("--sup solo con SUPERAGENTE (o con RIAVVIA_PROVA=1 su una sessione PROVA-…)", 1)
+    # SUPERAGENTE-2 (12/12, SUP-2): il SUP di riserva si riavvia come il SUP (stanotte lo ha riavviato a mano il Dottore)
+    if sup and nome not in ("SUPERAGENTE", "SUPERAGENTE-2") and not (os.environ.get("RIAVVIA_PROVA") == "1" and nome.startswith("PROVA-")):
+        esci("--sup solo con SUPERAGENTE o SUPERAGENTE-2 (o con RIAVVIA_PROVA=1 su una sessione PROVA-…)", 1)
     if modello and not prova:  # subito, prima dell'attesa: un riavvio della guardia in contemporanea la legge già
         fissa_preferenza(nome, None if modello == "auto" else modello)
     if modello == "auto":

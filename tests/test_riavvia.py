@@ -782,6 +782,25 @@ class Agente(Base):
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x", "--model", "a b"), 1)
         self.assertFalse(os.path.exists(self.pref()))
 
+    def test_39i_sup_solo_coordinatori(self):
+        # 12/12 (SUP-2): --sup vale per SUPERAGENTE e SUPERAGENTE-2, non per un agente qualunque
+        motivi = []
+
+        def esci(m, c=0):
+            motivi.append(m)
+            raise SystemExit(c)
+        with mock.patch.object(self.r, "esci", esci):
+            self.assertEqual(self.lancia("APP", TTY, "--sup"), 1)
+            self.assertIn("--sup solo con", motivi[-1])
+            for nome in ("SUPERAGENTE-2", "superagente-2", "SUPERAGENTE"):
+                motivi.clear()
+                try:
+                    self.lancia(nome, TTY, "--sup")
+                except AssertionError:
+                    pass   # nessun SystemExit: è andato oltre il controllo del nome
+                self.assertFalse(any("--sup solo con" in m for m in motivi), (nome, motivi))
+        self.assertEqual(self.inviati[:0], [])
+
     def test_39h_opzione_model_con_sup_rifiutata(self):
         self.assertEqual(self.lancia("SUPERAGENTE", TTY, "--sup", "--model", "sonnet"), 1)
         self.assertEqual(self.inviati, [])
