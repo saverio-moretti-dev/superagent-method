@@ -127,7 +127,7 @@ QUIETE_CLEAR_S = 2     # dopo /clear, se la trascrizione nuova ha solo /clear + 
 SOTTOAGENTE_VIVO_S = 120    # trascrizione di un sotto-agente scritta da meno di tanto e non conclusa = vivo
 SOTTOAGENTE_DUBBIO_S = 1800 # non conclusa e scritta da meno di 30 min = dubbio → niente riavvio (D4 del 12/11)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vivi import e_normale  # figli fissi (caffeinate, MCP, LSP): una lista sola, in vivi.py
+from vivi import e_normale, e_git_interno  # figli fissi (caffeinate, MCP, LSP): una lista sola, in vivi.py
 FINE_TURNO = ("turn_duration", "stop_hook_summary")
 SOLO_DATI = {"last-prompt", "tools-used", "bridge-session", "file-history-snapshot", "summary", "custom-title",
              "ai-title", "agent-name", "mode", "session-owner", "cost-state", "atis-latch", "permission-mode"}  # voci che non sono lavoro; ogni altro tipo (anche sconosciuto) conta come lavoro
@@ -430,6 +430,12 @@ def figli_lavoro(pid):
     for riga in out.splitlines():
         p, _, nome = riga.strip().partition(" ")
         if nome and not e_normale(nome):
+            try:  # pgrep -l gives only «sh»: the full command tells Claude Code's own git apart (12/12)
+                cmd = subprocess.run(["ps", "-o", "command=", "-p", p], capture_output=True, text=True, timeout=5).stdout.strip()
+            except subprocess.SubprocessError:
+                cmd = ""
+            if e_git_interno(cmd):
+                continue
             figli.append(f"{nome} {p}")
     return figli
 

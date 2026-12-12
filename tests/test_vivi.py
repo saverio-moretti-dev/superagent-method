@@ -31,6 +31,24 @@ class Vivi(unittest.TestCase):
         self.assertFalse(vivi.e_normale("zsh"))
         self.assertFalse(vivi.e_normale("lua-language"))
 
+    def test_git_interno(self):
+        # 12/12 (SUP-2): il git interno di Claude Code (fsmonitor, ore di vita, rinasce) bloccava ogni riavvio di APP
+        wrap = ('/bin/sh -c exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & stopper=$!; wait $watcher; kill $stopper '
+                'sh /opt/homebrew/bin/git -c protocol.ext.allow=never -c core.alternateRefsCommand=f() { git --git-dir="$1" '
+                "for-each-ref --format='%(objectname)'; }; f -c submodule.recurse=false -c core.hooksPath=/dev/null "
+                "-c core.fsmonitor= fsmonitor--daemon run")
+        git = ("/opt/homebrew/bin/git -c protocol.ext.allow=never -c gc.auto=0 --literal-pathspecs -c core.hooksPath=/dev/null "
+               "-c core.fsmonitor= fsmonitor--daemon run")
+        self.assertTrue(vivi.e_git_interno(wrap))
+        self.assertTrue(vivi.e_git_interno(git))
+        # lavoro vero: Bash/Monitor in sottofondo (zsh eval), git dell'utente, sh qualunque
+        self.assertFalse(vivi.e_git_interno(WRAP))
+        self.assertFalse(vivi.e_git_interno("/bin/zsh -c eval 'git -c protocol.ext.allow=never fetch' < /dev/null"))
+        self.assertFalse(vivi.e_git_interno("git fetch origin"))
+        self.assertFalse(vivi.e_git_interno("/bin/sh -c sleep 900"))
+        self.assertFalse(vivi.e_git_interno('/bin/sh -c exec 3<&0; "$@" & watcher=$!; wait $watcher sh sleep 900'))
+        self.assertFalse(vivi.e_git_interno(""))
+
     def test_e_claude(self):
         self.assertTrue(vivi.e_claude("claude -n METODO"))
         self.assertTrue(vivi.e_claude("/Users/x/.local/share/claude/versions/2.1.319 --x"))

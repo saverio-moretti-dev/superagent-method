@@ -42,6 +42,22 @@ def e_normale(cmd):
     return base in NORMALI or base in NORMALI_16 or re.fullmatch(r"python3\.\d+", base) is not None
 
 
+# Claude Code's own git (12/12, SUP-2): Claude Code runs git through a fixed sh wrapper
+# `/bin/sh -c exec 3<&0; "$@" & watcher=$!; … git -c protocol.ext.allow=never …` (e.g. `fsmonitor--daemon run`, alive for
+# hours, reborn at once when killed). It is not background work: it blocked every automatic restart of APP. A real
+# background Bash or Monitor always runs inside a /bin/zsh «eval '…'» wrapper, so it never matches this signature.
+GIT_INTERNO = re.compile(r'^(?:/bin/)?sh -c exec 3<&0; "\$@" & watcher=\$!;.*\bgit\b.*-c protocol\.ext\.allow=never\b')
+
+
+def e_git_interno(cmd):
+    """True if the command line is Claude Code's internal git wrapper (or the git it runs), not background work."""
+    if not cmd:
+        return False
+    if GIT_INTERNO.search(cmd):
+        return True
+    return os.path.basename(cmd.split()[0]) == "git" and " -c protocol.ext.allow=never " in cmd and "core.hooksPath=/dev/null" in cmd
+
+
 def ps(pid, campi):
     try:
         return subprocess.run(["ps", "-o", campi + "=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout.strip()
@@ -101,7 +117,7 @@ def figli(pid):
     vivi = []
     for p in out:
         cmd = ps(p, "command")
-        if e_normale(cmd):
+        if e_normale(cmd) or e_git_interno(cmd):
             continue
         c = comando_eval(cmd)
         if c is not None:
