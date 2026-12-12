@@ -53,7 +53,8 @@ class Guardia(unittest.TestCase):
                        "riavvia": os.path.join(self.t, "riavvia.py"), "sup_py": os.path.join(self.t, "sup.py"),
                        "vivi": os.path.join(self.t, "vivi.py"), "riavvii_log": os.path.join(self.t, "riavvii.log"),
                        "off_file": os.path.join(self.t, "off")}, f)
-        self.env = dict(os.environ, CG_CONFIG=self.conf, CG_TTY="/dev/ttysPROVA", CG_PID="12345", FINTO_LOG=self.log)
+        self.env = dict(os.environ, CG_CONFIG=self.conf, CG_TTY="/dev/ttysPROVA", CG_PID="12345", FINTO_LOG=self.log,
+                        CG_KIND="interactive", CG_SCHEDA="si")
         self.env.pop("CONTESTO_GUARDIA", None)
 
     def trascrizione(self, nome, k, sid):
@@ -155,6 +156,48 @@ class Guardia(unittest.TestCase):
         self.assertEqual(self.lanci(1.5), [])
         self.env["FINTO_VIVI"] = "[]"  # fermato il lavoro: al fine turno dopo parte
         self.hook("Stop", "AGENTE-T", 210)
+        self.assertEqual(len(self.lanci()), 1)
+
+    # --- coordinatore in sottofondo o senza scheda (emergenza 12/12, SUP-2) ---
+    def test_coordinatore_sottofondo_niente_riavvio(self):
+        self.env["CG_KIND"] = "background"
+        self.nota("COORD-T")
+        out = self.hook("Stop", "COORD-T", 160)
+        self.assertEqual(self.lanci(attesa=1.5), [], "riavvio lanciato su un SUP in sottofondo")
+        self.assertIn("SUP-2", out.get("systemMessage", ""))
+        self.assertRegex(self.riavvii(), r"GUARDIA COORD-T \S+: in sottofondo .*serve SUP-2")
+
+    def test_coordinatore_senza_scheda_niente_riavvio(self):
+        self.env["CG_SCHEDA"] = "no"
+        self.nota("COORD-T")
+        out = self.hook("Stop", "COORD-T", 160)
+        self.assertEqual(self.lanci(attesa=1.5), [])
+        self.assertIn("SUP-2", out.get("systemMessage", ""))
+        self.assertIn("senza scheda", self.riavvii())
+
+    def test_coordinatore_senza_scheda_una_riga_per_nota(self):
+        self.env["CG_SCHEDA"] = "no"
+        n = self.nota("COORD-T")
+        self.hook("Stop", "COORD-T", 160)
+        self.hook("Stop", "COORD-T", 160)
+        self.assertEqual(self.riavvii().count("serve SUP-2"), 1, "una riga a ogni fine turno")
+        t = time.time() + 5
+        os.utime(n, (t, t))  # nota nuova: si ricontrolla
+        self.hook("Stop", "COORD-T", 160, sid="s2")
+        self.assertEqual(self.riavvii().count("serve SUP-2"), 2)
+
+    def test_coordinatore_terminal_muto_riavvia_come_prima(self):
+        self.env["CG_SCHEDA"] = "muto"
+        self.env["CG_KIND"] = ""
+        self.nota("COORD-T")
+        self.hook("Stop", "COORD-T", 160)
+        self.assertEqual(len(self.lanci()), 1)
+
+    def test_agente_senza_scheda_non_toccato(self):  # il controllo vale solo per il coordinatore
+        self.env["CG_SCHEDA"] = "no"
+        self.env["CG_KIND"] = "background"
+        self.nota("AGENTE-T")
+        self.hook("Stop", "AGENTE-T", 160)
         self.assertEqual(len(self.lanci()), 1)
 
     # --- doppio riavvio (SUP 13/11 22:37:42 / 22:38:23) ---

@@ -20,6 +20,8 @@ Un solo riavvio per sessione: firma = mtime della nota OPPURE stessa sessione en
   processo di riavvio ancora vivo (pid nella firma, solo entro riavvio_max_s + 2 min: oltre = pid riusato o appeso).
   riavvia.py ha un tempo massimo riavvio_max_s (default 30 min): scaduto = riavvio fallito (uscita 124). riavvia.py uscita 3 (sessione gia' sostituita) = esito buono:
   firma tenuta, niente «riprendi» (13/11 22:38: il FERMA di riavvia.py fa un turno in piu' -> secondo Stop -> doppio lancio).
+Coordinatore in sottofondo (kind background) o con un tty che nessuna scheda di Terminal ha (12/12): niente riavvio,
+  riga in riavvii_log «serve SUP-2», firma sulla nota (una riga sola per nota). Terminal muto = come prima.
 
 Spegnimento d'emergenza: esiste il file `off_file` (default ~/.claude/consumo/contesto-guardia.off) oppure
 CONTESTO_GUARDIA=0 -> l'hook esce subito senza fare nulla, senza toccare settings.json.
@@ -313,12 +315,67 @@ def sup(c, *argomenti):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def kind_sessione(nome):
+    """kind della sessione in `claude agents --json` (per pid di claude, poi per nome); '' = non si sa. CG_KIND: solo prove."""
+    if "CG_KIND" in os.environ:
+        return os.environ["CG_KIND"]
+    try:
+        voci = json.loads(subprocess.run(["claude", "agents", "--json"], capture_output=True, text=True, timeout=5).stdout or "[]")
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return ""
+    pid = claude_pid()
+    for x in voci:
+        if pid and str(x.get("pid")) == pid:
+            return (x.get("kind") or "").lower()
+    for x in voci:
+        if (x.get("name") or "").upper() == nome.upper():
+            return (x.get("kind") or "").lower()
+    return ""
+
+
+def tty_in_scheda(tty):
+    """True/False: una scheda di Terminal ha questo tty · None = non si sa (Terminal muto): si decide come prima.
+    Stessa domanda di plancia/emergenza.py tty_in_scheda. CG_SCHEDA (si/no/muto): solo prove."""
+    finto = os.environ.get("CG_SCHEDA")
+    if finto:
+        return {"si": True, "no": False}.get(finto)
+    try:
+        r = subprocess.run(["osascript", "-e", 'tell application "Terminal" to get tty of every tab of every window'],
+                           capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    return f"/dev/{tty.removeprefix('/dev/')}" in re.findall(r"/dev/ttys\d+", r.stdout)
+
+
+def senza_scheda(c, nome, tty, sid, nota):
+    """12/12 (emergenza, SUP-2): coordinatore in sottofondo (claude bg) o con un tty che nessuna scheda ha -> riavvia.py
+    falliva 3 volte «scheda non trovata». Ora niente riavvio, una riga in riavvii.log e firma sulla nota (una volta sola)."""
+    if kind_sessione(nome) == "background":
+        perche = "in sottofondo (kind background)"
+    elif tty_in_scheda(tty) is False:
+        perche = f"senza scheda ({tty} in nessuna scheda di Terminal)"
+    else:
+        return ""
+    log(c, f"{nome}: {perche}, niente riavvio")
+    registra_riavvii(c, f"{nome} {tty}: {perche}: niente riavvio, serve SUP-2")
+    with open(firma_path(c, nome), "w", encoding="utf-8") as f:  # stessa nota = stesso rifiuto, niente riga a ogni fine turno
+        json.dump({"nota": f"{os.path.getmtime(nota):.0f}", "ora": time.strftime("%Y-%m-%d %H:%M:%S"), "t": time.time(),
+                   "sid": sid, "pid": None, "rifiutato": perche}, f)
+    return f"Riavvio non lanciato: il coordinatore {nome} e' {perche}. Serve SUP-2 (pulsante nella Regia)."
+
+
 def lancia_riavvio(c, nome, sid, nota, cartella=None):
     """cartella None = coordinatore (--sup, trascrivi + pausa); altrimenti agente (/exit + claude -n in cartella)."""
     tty = tty_claude()
     if not tty:
         log(c, f"{nome}: tty non trovato, niente riavvio")
         return "tty della sessione non trovato: riavvio non lanciato (usa riavvia.py a mano a fine turno)"
+    if cartella is None:
+        rifiuto = senza_scheda(c, nome, tty, sid, nota)
+        if rifiuto:
+            return rifiuto
     env = dict(os.environ, **{k: str(v) for k, v in c["env_riavvio"].items()})
     if c["plancia_dati"]:
         env["PLANCIA_DATI"] = c["plancia_dati"]
