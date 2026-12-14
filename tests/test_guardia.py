@@ -429,5 +429,37 @@ class Guardia(unittest.TestCase):
         self.assertIn("SCADUTO", open(os.path.join(self.stato, "guardia.log")).read())
 
 
+class NomeDopoRename(unittest.TestCase):
+    """14/12 (ordine SUP 2d834605): dopo /rename il nome si rilegge a ogni giro, vince l'ultimo della coda."""
+    setUp, trascrizione, hook = Guardia.setUp, Guardia.trascrizione, Guardia.hook
+
+    def misura(self):
+        import importlib.util
+        sp = importlib.util.spec_from_file_location("cg", GUARDIA)
+        m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+        return m.misura
+
+    def test_misura_vince_ultimo_nome(self):
+        p = os.path.join(self.t, "r.jsonl")
+        with open(p, "w") as f:
+            for n in ("VECCHIO", "NUOVO"):
+                f.write(json.dumps({"type": "custom-title", "customTitle": n}, separators=(",", ":")) + "\n")
+                f.write(json.dumps({"type": "agent-name", "agentName": n}, separators=(",", ":")) + "\n")
+            f.write(json.dumps({"message": {"usage": {"input_tokens": 90000}}}) + "\n")
+        self.assertEqual(self.misura()(p, "VECCHIO"), ("NUOVO", 90))
+
+    def test_misura_senza_nomi_in_coda_usa_noto(self):
+        p = os.path.join(self.t, "r.jsonl")
+        with open(p, "w") as f:
+            f.write(json.dumps({"message": {"usage": {"input_tokens": 5000}}}) + "\n")
+        self.assertEqual(self.misura()(p, "NOTO"), ("NOTO", 5))
+
+    def test_stato_aggiornato_dopo_rename(self):
+        self.hook("Stop", "AGENTE-X", 10, sid="sr")
+        self.assertEqual(json.load(open(os.path.join(self.stato, "sr.json")))["nome"], "AGENTE-X")
+        self.hook("Stop", "AGENTE-Y", 10, sid="sr")
+        self.assertEqual(json.load(open(os.path.join(self.stato, "sr.json")))["nome"], "AGENTE-Y")
+
+
 if __name__ == "__main__":
     unittest.main()

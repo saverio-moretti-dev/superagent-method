@@ -81,12 +81,15 @@ def leggi_coda(path, n=400_000):
 
 
 def misura(path, nome_noto=""):
-    """(nome, K): ultima usage con contesto > 0 (come contesti.py) e nome (customTitle/agentName) dalla trascrizione."""
-    k, nome = None, nome_noto
+    """(nome, K): ultima usage con contesto > 0 (come contesti.py) e nome (customTitle/agentName) dalla trascrizione.
+    Il nome: vince SEMPRE l'ultimo customTitle/agentName della coda (14/12, ordine SUP 2d834605: dopo /rename SUPERAGENTE-2 →
+    SUPERAGENTE il nome salvato restava -2 e il riavvio cercava SUPERAGENTE-2.md). nome_noto solo se la coda non ne ha,
+    poi la testa del file."""
+    k, nome = None, ""
     try:
         righe = leggi_coda(path)
     except OSError:
-        return nome, 0
+        return nome_noto, 0
     for l in reversed(righe):
         if k is None and '"usage"' in l:
             try:
@@ -102,6 +105,7 @@ def misura(path, nome_noto=""):
                 nome = m.group(1)
         if k is not None and nome:
             break
+    nome = nome or nome_noto
     if not nome:
         try:
             with open(path, "rb") as f:
