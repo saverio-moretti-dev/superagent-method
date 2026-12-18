@@ -461,5 +461,46 @@ class NomeDopoRename(unittest.TestCase):
         self.assertEqual(json.load(open(os.path.join(self.stato, "sr.json")))["nome"], "AGENTE-Y")
 
 
+class SottoAgente(unittest.TestCase):
+    """18/12 (MAESTRO): a >=200K la guardia negava gli strumenti ai sotto-agenti per il contesto della madre."""
+    setUp, trascrizione, hook, negato = Guardia.setUp, Guardia.trascrizione, Guardia.hook, Guardia.negato
+    LAVORO = (("Bash", {"command": "make"}), ("SubagentHandback", {}), ("Write", {"file_path": "/x/a.py"}))
+
+    def stato_madre(self):
+        with open(os.path.join(self.stato, "s1.json")) as f:
+            return f.read()
+
+    def test_sotto_agente_passa_madre_negata(self):
+        for nome in ("AGENTE-T", "COORD-T", "COORD-T-2"):
+            for strumento, inp in self.LAVORO:
+                with self.subTest(nome=nome, strumento=strumento):
+                    self.assertEqual(self.hook("PreToolUse", nome, 210, tool_name=strumento, tool_input=inp,
+                                               agent_id="a1", agent_type="general-purpose"), {})
+                    self.assertTrue(self.negato(self.hook("PreToolUse", nome, 210, tool_name=strumento, tool_input=inp)))
+
+    def test_madre_non_lancia_sotto_agenti(self):
+        for nome in ("AGENTE-T", "COORD-T"):
+            self.assertTrue(self.negato(self.hook("PreToolUse", nome, 210, tool_name="Agent", tool_input={"prompt": "x"})))
+
+    def test_agent_type_da_solo_non_basta(self):
+        # sessione principale aperta con --agent: agent_type c'e', agent_id no -> resta bloccata
+        self.assertTrue(self.negato(self.hook("PreToolUse", "AGENTE-T", 210, tool_name="Bash",
+                                              tool_input={"command": "make"}, agent_type="tester")))
+
+    def test_avviso_resta_alla_madre(self):
+        for nome, k in (("AGENTE-T", 210), ("COORD-T", 180), ("COORD-T", 160)):
+            with self.subTest(nome=nome, k=k):
+                sid = f"{nome}-{k}"
+                self.assertEqual(self.hook("PostToolUse", nome, k, sid=sid, tool_name="Bash", agent_id="a1"), {})
+                self.assertFalse(os.path.exists(os.path.join(self.stato, f"{sid}.json")), "stato della madre scritto")
+                self.assertIn("CONTESTO", json.dumps(self.hook("PostToolUse", nome, k, sid=sid, tool_name="Bash")))
+
+    def test_stato_madre_intatto(self):
+        self.hook("PreToolUse", "AGENTE-T", 100, tool_name="Read", tool_input={})
+        prima = self.stato_madre()
+        self.hook("PostToolUse", "AGENTE-T", 210, tool_name="Bash", agent_id="a1")
+        self.assertEqual(self.stato_madre(), prima)
+
+
 if __name__ == "__main__":
     unittest.main()

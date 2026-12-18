@@ -531,6 +531,8 @@ def main():
         d = json.load(sys.stdin)
     except ValueError:
         return
+    if d.get("agent_id"):  # chiamata di un sotto-agente: transcript_path e' della MADRE, il suo contesto non lo riguarda (18/12)
+        return
     ev, sid, tr = d.get("hook_event_name", ""), d.get("session_id", ""), d.get("transcript_path", "")
     if not sid or not tr:
         return
