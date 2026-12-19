@@ -18,6 +18,7 @@ Uso:
             --model M       (solo agente) rilancia con questo modello (es. sonnet, claude-sonnet-5-5) e lo FISSA:
                             scrive ~/.claude/passaggi/NOME.modello, che vale per ogni riavvio dopo (anche della guardia)
             --model auto    toglie NOME.modello: si torna al modello letto dalla trascrizione
+  ~/.claude/passaggi/NOME.senza-artifact (file vuoto): rilancio senza gli strumenti artifact; tolto il file, tornano
   Modello al rilancio: --model > NOME.modello (letto al momento dell'invio) > trascrizione > predefinito.
 
 Guardie (tutte, ricontrollate subito prima di ogni invio):
@@ -250,6 +251,15 @@ def valido_modello(m):
 
 def file_modello(nome):
     return os.path.join(PASSAGGI, f"{nome}.modello")
+
+
+ARTIFACT = ",mcp__claude-artifacts,Artifact,ArtifactComments,ArtifactData,ArtifactCheck"
+
+
+def senza_artifact(nome):
+    """Strumenti artifact da togliere se esiste NOME.senza-artifact (-7.600 token a ogni avvio, misura 19/12), altrimenti "".
+    Sempre tutti insieme: tolto il solo server, Claude Code carica al suo posto Artifact, più grosso (+3.000)."""
+    return ARTIFACT if os.path.exists(os.path.join(PASSAGGI, f"{nome}.senza-artifact")) else ""
 
 
 def preferenza(nome):
@@ -1204,7 +1214,7 @@ def esegui(nome, tty, cartella, sup, prova, ferma=True, modello=None):
             registra(f"MODELLO {nome} {tty_corto(tty)}: non letto dalla trascrizione ({sid0}): rilancio col predefinito")
     # Grey suggestions off in agents' tabs (19/12): read from outside they look like text typed by the user.
     muti = "" if nome.upper().startswith("SUPERAGENTE") else "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "
-    scrivi(tty, f"cd '{q}' && {muti}claude -n {nome} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit {extra + ' ' if extra else ''}\"/riparti {nome}\"", prova)
+    scrivi(tty, f"cd '{q}' && {muti}claude -n {nome} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit{senza_artifact(nome)} {extra + ' ' if extra else ''}\"/riparti {nome}\"", prova)
     if prova:
         esci(f"{nome} riavviato su {tty_corto(tty)} (prova)", 0)
     sid1 = None

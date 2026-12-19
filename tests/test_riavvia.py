@@ -683,6 +683,22 @@ class Agente(Base):
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
         self.assertIn("&& CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude -n PROVA-A ", self.cd_inviato())
 
+    def test_39h_senza_artifact(self):
+        # 19/12: tolti solo a chi ha NOME.senza-artifact, e tutti insieme
+        self.scrivi_agente(True)
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
+        self.assertNotIn("rtifact", self.cd_inviato())
+        self.assertEqual(self.r.senza_artifact("PROVA-A"), "")
+        open(os.path.join(self.r.PASSAGGI, "PROVA-A.senza-artifact"), "w").close()
+        self.assertEqual(self.r.senza_artifact("PROVA-A"), self.r.ARTIFACT)
+        self.assertEqual(self.r.senza_artifact("PROVA-B"), "")
+
+    def test_39hb_senza_artifact_nel_comando(self):
+        open(os.path.join(self.r.PASSAGGI, "PROVA-A.senza-artifact"), "w").close()
+        self.scrivi_agente(True)
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
+        self.assertIn("NotebookEdit,mcp__claude-artifacts,Artifact,ArtifactComments,ArtifactData,ArtifactCheck ", self.cd_inviato())
+
     def test_39b_modello_non_letto_predefinito_e_log(self):
         self.scrivi_agente(True)
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
