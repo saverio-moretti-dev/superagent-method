@@ -3,7 +3,7 @@
 
 Procedura (nessun passo dell'utente, mai kill):
   1. trova NOME in `claude agents --json`: pid, cartella, tty;
-  2. apre NOME-2 nella stessa cartella con (suggerimenti grigi spenti):  claude -n NOME-2 --disallowedTools=AskUserQuestion "/riparti NOME"
+  2. apre NOME-2 nella stessa cartella con (suggerimenti grigi spenti):  claude -n NOME-2 --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit "/riparti NOME"
      (con --apri CMD: CMD NOME-2 CARTELLA COMANDO, es. lo script di casa che apre schede; senza: finestra nuova di
      Terminal con `do script` senza «in», che non può scrivere dentro una sessione esistente);
   3. aspetta che NOME-2 compaia (fino a 120 s); se non compare, la prima NON si chiude;
@@ -152,7 +152,7 @@ def main(argv):
     pid, cartella, tty = s["pid"], s.get("cwd") or CASA, tty_di(s["pid"])
     # Grey suggestions off in agents' tabs (19/12), not for a coordinator: see riavvia.py
     muti = "" if nome.upper().startswith("SUPERAGENTE") else "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "
-    comando = f"{muti}{CLAUDE} -n {nome2} --disallowedTools=AskUserQuestion \"{avvio or '/riparti ' + nome}\""
+    comando = f"{muti}{CLAUDE} -n {nome2} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit \"{avvio or '/riparti ' + nome}\""
     if prova:
         print(f"(prova) aprirei {nome2} in {cartella}: {comando}")
         print(f"(prova) poi chiuderei {nome} (pid {pid}, {tty}) se sola nella sua finestra")

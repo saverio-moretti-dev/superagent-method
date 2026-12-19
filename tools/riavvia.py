@@ -1204,7 +1204,7 @@ def esegui(nome, tty, cartella, sup, prova, ferma=True, modello=None):
             registra(f"MODELLO {nome} {tty_corto(tty)}: non letto dalla trascrizione ({sid0}): rilancio col predefinito")
     # Grey suggestions off in agents' tabs (19/12): read from outside they look like text typed by the user.
     muti = "" if nome.upper().startswith("SUPERAGENTE") else "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "
-    scrivi(tty, f"cd '{q}' && {muti}claude -n {nome} --disallowedTools=AskUserQuestion {extra + ' ' if extra else ''}\"/riparti {nome}\"", prova)
+    scrivi(tty, f"cd '{q}' && {muti}claude -n {nome} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit {extra + ' ' if extra else ''}\"/riparti {nome}\"", prova)
     if prova:
         esci(f"{nome} riavviato su {tty_corto(tty)} (prova)", 0)
     sid1 = None
