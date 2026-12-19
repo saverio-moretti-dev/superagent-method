@@ -58,6 +58,48 @@ def e_git_interno(cmd):
     return os.path.basename(cmd.split()[0]) == "git" and " -c protocol.ext.allow=never " in cmd and "core.hooksPath=/dev/null" in cmd
 
 
+# MCP servers shipped as compiled binaries (19/12: a native server, child of claude for 1h40, blocked a restart as
+# «background work»). Two ways to know one: it is configured (~/.claude.json or a project's .mcp.json), or its executable
+# is named …mcp…. Both look at the program that runs, never at the arguments: `tail -F mcp.log` stays work. Servers found
+# in neither way still block: when in doubt, no restart.
+SHELL = {"sh", "bash", "zsh", "dash"}
+
+
+def server_mcp():
+    """Command lines of the stdio MCP servers in the user's configuration (unreadable files: skipped)."""
+    def leggi(f):
+        try:
+            with open(f, encoding="utf-8") as h:
+                d = json.load(h)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    conf = leggi(os.path.join(CASA, ".claude.json"))
+    progetti = conf.get("projects") if isinstance(conf.get("projects"), dict) else {}
+    gruppi = [conf.get("mcpServers")]
+    for cartella, v in progetti.items():
+        gruppi.append(v.get("mcpServers") if isinstance(v, dict) else None)
+        gruppi.append(leggi(os.path.join(cartella, ".mcp.json")).get("mcpServers"))
+    righe = set()
+    for g in gruppi:
+        for s in g.values() if isinstance(g, dict) else []:
+            if isinstance(s, dict) and s.get("command"):
+                righe.add(" ".join([str(s["command"])] + [str(a) for a in s.get("args") or []]))
+    return righe
+
+
+def e_mcp(cmd, server=None):
+    """True if the command line is an MCP server: configured, or with «mcp» in the executable's name."""
+    if not cmd or comando_eval(cmd) is not None:  # the zsh «eval '…'» wrapper is always a real task
+        return False
+    primo, _, resto = cmd.partition(" ")
+    base = os.path.basename(primo)
+    if base not in SHELL and "mcp" in base.lower():
+        return True
+    server = server_mcp() if server is None else server
+    return cmd in server or (base in SHELL and resto in server)  # second case: a server that is a shell script
+
+
 def ps(pid, campi):
     try:
         return subprocess.run(["ps", "-o", campi + "=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout.strip()
@@ -117,7 +159,7 @@ def figli(pid):
     vivi = []
     for p in out:
         cmd = ps(p, "command")
-        if e_normale(cmd) or e_git_interno(cmd):
+        if e_normale(cmd) or e_git_interno(cmd) or e_mcp(cmd):
             continue
         c = comando_eval(cmd)
         if c is not None:
