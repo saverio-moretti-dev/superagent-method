@@ -29,6 +29,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # anche se caricato per percorso da altri
 import rinuncia  # noqa: E402
+from riavvia import senza_artifact  # noqa: E402
 
 CASA = os.path.expanduser("~")
 TETTO_S = 10
@@ -152,7 +153,7 @@ def main(argv):
     pid, cartella, tty = s["pid"], s.get("cwd") or CASA, tty_di(s["pid"])
     # Grey suggestions off in agents' tabs (19/12), not for a coordinator: see riavvia.py
     muti = "" if nome.upper().startswith("SUPERAGENTE") else "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "
-    comando = f"{muti}{CLAUDE} -n {nome2} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit \"{avvio or '/riparti ' + nome}\""
+    comando = f"{muti}{CLAUDE} -n {nome2} --disallowedTools=AskUserQuestion,Workflow,ScheduleWakeup,ReportFindings,LSP,NotebookEdit{senza_artifact(nome)} \"{avvio or '/riparti ' + nome}\""
     if prova:
         print(f"(prova) aprirei {nome2} in {cartella}: {comando}")
         print(f"(prova) poi chiuderei {nome} (pid {pid}, {tty}) se sola nella sua finestra")
