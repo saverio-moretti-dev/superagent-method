@@ -677,6 +677,12 @@ class Agente(Base):
         self.assertIn("--model claude-haiku-5-5 ", self.cd_inviato())
         self.assertNotIn("MODELLO PROVA-A", self.log())
 
+    def test_39g_suggerimenti_spenti(self):
+        # 19/12: il suggerimento grigio letto da fuori sembra testo dell'utente
+        self.scrivi_agente(True)
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
+        self.assertIn("&& CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude -n PROVA-A ", self.cd_inviato())
+
     def test_39b_modello_non_letto_predefinito_e_log(self):
         self.scrivi_agente(True)
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 0)
