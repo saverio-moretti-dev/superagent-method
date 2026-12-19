@@ -60,6 +60,8 @@ class Guardia(unittest.TestCase):
     def trascrizione(self, nome, k, sid):
         p = os.path.join(self.t, f"{sid}.jsonl")
         with open(p, "w") as f:
+            for x in getattr(self, "cwd_righe", ()):  # cartelle, in ordine: la prima e' quella di partenza
+                f.write(json.dumps({"type": "user", "cwd": x}) + "\n")
             f.write(json.dumps({"type": "custom-title", "customTitle": nome}, separators=(",", ":")) + "\n")
             f.write(json.dumps({"message": {"usage": {"input_tokens": k * 1000}}}) + "\n")
         return p
@@ -113,6 +115,21 @@ class Guardia(unittest.TestCase):
         self.nota("AGENTE-T")
         self.hook("Stop", "AGENTE-T", 40)
         self.assertEqual(len(self.lanci()), 1)
+
+    def test_agente_riparte_dalla_cartella_di_partenza(self):
+        # 19/12: LOGIC, nato in plugin-study, aveva fatto «cd» in una sottocartella e li' e' stato rilanciato
+        casa, sotto = os.path.join(self.t, "casa"), os.path.join(self.t, "casa", "sotto")
+        os.makedirs(sotto)
+        for nome, righe, atteso in (("CD-T", (casa, sotto), casa), ("SPARITA-T", ("/non/esiste", sotto), sotto),
+                                    ("SENZA-T", (), sotto)):
+            with self.subTest(nome):
+                open(self.log, "w").close()
+                self.cwd_righe = righe
+                self.nota(nome)
+                self.hook("Stop", nome, 40, sid="sid-" + nome, cwd=sotto)
+                l = self.lanci()
+                self.assertEqual(len(l), 1, l)
+                self.assertIn(f" {atteso} --attendi", l[0])
 
     def test_agente_nota_di_un_altro_niente(self):
         self.nota("AGENTE-T", riga2="ALTRO")

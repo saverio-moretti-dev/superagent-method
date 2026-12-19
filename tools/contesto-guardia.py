@@ -377,6 +377,25 @@ def e_coordinatore(c, nome):
     return nome.upper() in nomi | {x + "-2" for x in nomi}
 
 
+def cartella_partenza(tr, adesso):
+    """Cartella in cui la sessione e' nata: la prima «cwd» della trascrizione. Quella dell'hook segue i «cd» (19/12: LOGIC
+    rilanciato in una sottocartella mai approvata, fermo sulla finestra dei server MCP). Non trovata o sparita -> adesso."""
+    try:
+        with open(tr, encoding="utf-8", errors="ignore") as f:
+            for l in f:
+                if '"cwd"' not in l:
+                    continue
+                try:
+                    p = json.loads(l).get("cwd")
+                except (ValueError, AttributeError):
+                    continue
+                if p:
+                    return p if os.path.isdir(p) else adesso
+    except OSError:
+        pass
+    return adesso
+
+
 def lancia_riavvio(c, nome, sid, nota, cartella=None):
     """cartella None = coordinatore (--sup, trascrivi + pausa); altrimenti agente (/exit + claude -n in cartella)."""
     tty = tty_claude()
@@ -585,7 +604,8 @@ def agente(c, d, ev, s, nome, k, sid):
                     print(json.dumps({"systemMessage": f"Riavvio rimandato: lavoro in sottofondo vivo ({vivo[:200]}). "
                                       "Fermalo (TaskStop) o aspetta che finisca, poi chiudi il turno."}))
                 return
-            errore = lancia_riavvio(c, nome, sid, nota, d.get("cwd") or os.getcwd())
+            errore = lancia_riavvio(c, nome, sid, nota,
+                                    cartella_partenza(d["transcript_path"], d.get("cwd") or os.getcwd()))
             if errore:
                 print(json.dumps({"systemMessage": errore}))
             return
