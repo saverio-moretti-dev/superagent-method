@@ -464,14 +464,14 @@ class Attesa(Base):
 
 class SchedeMorte(unittest.TestCase):
     """SUP 22/12: dead tabs «[Processo completato]» on a reused tty were read instead of the live agent (exit 8).
-    Every AppleScript lookup by tty must skip tabs with busy = false. Real check: tests/e2e_schede_morte.py."""
+    Every AppleScript lookup by tty must skip tabs with no process (not busy: after /exit an idle shell is busy = false, failed restarts 22/12 21:37). Real check: tests/e2e_schede_morte.py."""
 
     def test_ricerca_per_tty_solo_schede_vive(self):
         rv = carica(tempfile.mkdtemp())
         for nome in ("APPLESCRIPT", "LEGGI_SCHEDA"):
             righe = [r for r in getattr(rv, nome) if "tty of t is" in r]
             self.assertTrue(righe, nome)
-            self.assertTrue(all("and busy of t" in r for r in righe), nome)
+            self.assertTrue(all("and (count of processes of t) > 0" in r for r in righe), nome)
 
 
 class Integrazione(unittest.TestCase):

@@ -2,7 +2,7 @@
 """Real test (opens Terminal windows, no tokens): a dead tab «[Process completed]» and a live tab on the SAME tty.
 
 Bug 22/12 (SUP): riavvia.py read the dead tabs left by an old test whose tty had been reused by a live agent, and
-exited with 8 («casella non svuotata»). Fix: AppleScript lookups by tty skip tabs with busy = false.
+exited with 8 («casella non svuotata»). Fix: AppleScript lookups by tty skip tabs with no process (busy = false also hits idle live shells, 22/12 21:37).
 
 Steps: open window A (writes its tty, prints MORTA, exits → dead tab, if the Terminal profile keeps it open);
 open window B (writes its tty, prints VIVA, sleeps). If B got A's tty, both tabs share it: riavvia.leggi_schermo
@@ -43,7 +43,7 @@ def osa(*righe, args=()):
 
 
 def leggi_vecchio(tty):
-    vecchio = [r.replace(" and busy of t", "") for r in rv.LEGGI_SCHEDA]
+    vecchio = [r.replace(" and (count of processes of t) > 0", "") for r in rv.LEGGI_SCHEDA]
     return osa(*vecchio, args=(tty,)).splitlines()
 
 
@@ -63,7 +63,7 @@ def chiudi(tty):
 
 
 def main():
-    assert all("busy of t" in " ".join(x) for x in (rv.APPLESCRIPT, rv.LEGGI_SCHEDA)), "fix missing"
+    assert all("count of processes of t" in " ".join(x) for x in (rv.APPLESCRIPT, rv.LEGGI_SCHEDA)), "fix missing"
     fa, fb = os.path.join(D, "a"), os.path.join(D, "b")
     command("a", f"tty > {fa}; echo MORTA-SCHEDA; exit 0")
     ta = aspetta_file(fa)
