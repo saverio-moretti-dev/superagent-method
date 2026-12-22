@@ -461,6 +461,19 @@ class Attesa(Base):
         self.assertIn("RIFIUTATO", self.log())
 
 
+
+class SchedeMorte(unittest.TestCase):
+    """SUP 22/12: dead tabs «[Processo completato]» on a reused tty were read instead of the live agent (exit 8).
+    Every AppleScript lookup by tty must skip tabs with busy = false. Real check: tests/e2e_schede_morte.py."""
+
+    def test_ricerca_per_tty_solo_schede_vive(self):
+        rv = carica(tempfile.mkdtemp())
+        for nome in ("APPLESCRIPT", "LEGGI_SCHEDA"):
+            righe = [r for r in getattr(rv, nome) if "tty of t is" in r]
+            self.assertTrue(righe, nome)
+            self.assertTrue(all("and busy of t" in r for r in righe), nome)
+
+
 class Integrazione(unittest.TestCase):
     """Le trascrizioni vere dell'11/11 sul Mac (saltato altrove)."""
 

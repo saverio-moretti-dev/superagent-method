@@ -149,7 +149,7 @@ APPLESCRIPT = [  # testo e tty passati come argomenti: niente testo dentro il co
     'tell application "Terminal"',
     "repeat with w in windows",
     "repeat with t in tabs of w",
-    "if tty of t is (item 1 of argv) then",
+    "if tty of t is (item 1 of argv) and busy of t then",  # 22/12: schede morte «[Processo completato]» con tty riusato
     "do script (item 2 of argv) in t",
     'return "ok"',
     "end if",
@@ -780,7 +780,7 @@ LEGGI_SCHEDA = [
     'tell application "Terminal"',
     "repeat with w in windows",
     "repeat with t in tabs of w",
-    "if tty of t is (item 1 of argv) then",
+    "if tty of t is (item 1 of argv) and busy of t then",  # 22/12: schede morte «[Processo completato]» con tty riusato
     "set c to history of t",
     "return c",
     "end if",
