@@ -1248,15 +1248,16 @@ class Freno(Base):
         self.r.registra(f"RIAVVIATO {nome} {tty}: {esito}")
         self.ora.t += fa_s
 
-    def pronta(self, nome="PROVA-A"):
+    def pronta(self, nome="PROVA-A", nota_fa_s=60):
         self.stato = "idle"
         self.trascrivi(FINE)
-        self.nota(fa_s=60, nome=nome)
+        self.nota(fa_s=nota_fa_s, nome=nome)
 
     def test_70_terzo_in_20_min_rifiutato(self):
+        """Senza nota fresca (qui 15 min) il freno vale come prima: il 3° in 20 min è rifiutato."""
         self.riavviato_fa(15 * 60)
         self.riavviato_fa(5 * 60, tty="ttys009")  # altro tty: conta lo stesso (il nome è l'agente)
-        self.pronta()
+        self.pronta(nota_fa_s=15 * 60)
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 10)
         self.assertEqual(self.inviati, [])
         self.assertIn("FRENO PROVA-A ttys002: 2 riavvii verificati negli ultimi 20 min", self.log())
@@ -1287,7 +1288,10 @@ class Freno(Base):
         self.assertIsNone(self.r.g_freno("PROVA-A"))
 
     def test_75_durante_attesa_riavvio_della_guardia(self):
+        """Tetto raggiunto durante l'attesa (3 prima + 1 a metà): freno anche con la nota fresca."""
         self.riavviato_fa(10 * 60)
+        self.riavviato_fa(8 * 60)
+        self.riavviato_fa(6 * 60)
         self.nota(fa_s=60, nome="PROVA-A")
         self.trascrivi(FINE)
         self.stato = "busy"
@@ -1305,8 +1309,65 @@ class Freno(Base):
     def test_76_prova_dice_il_freno(self):
         self.riavviato_fa(60)
         self.riavviato_fa(120)
-        self.pronta()
+        self.pronta(nota_fa_s=15 * 60)
         self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x", "--prova"), 10)
+
+    # Eccezione nota fresca (sì utente 22/12 01:29)
+    def test_77_nota_fresca_passa(self):
+        self.riavviato_fa(15 * 60)
+        self.riavviato_fa(5 * 60)
+        self.pronta(nota_fa_s=60)
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x", "--prova"), 0)
+        self.assertIn("FRENO SALTATO PROVA-A ttys002: nota fresca (2 riavvii verificati negli ultimi 20 min, tetto 4)", self.log())
+        self.assertNotIn("\nFRENO PROVA-A", "\n" + self.log().split("FRENO SALTATO")[0])
+
+    def test_78_nota_letta_o_vecchia_frena(self):
+        self.riavviato_fa(15 * 60)
+        self.riavviato_fa(5 * 60)
+        self.nota(fa_s=60, nome="PROVA-A", letta=True)  # solo la .letta: già ripartito, non è un passaggio nuovo
+        self.assertIsNotNone(self.r.g_freno("PROVA-A"))
+        self.nota(fa_s=11 * 60, nome="PROVA-A")  # nota non letta ma oltre NOTA_MAX_S
+        self.assertIsNotNone(self.r.g_freno("PROVA-A"))
+        os.remove(os.path.join(self.r.PASSAGGI, "PROVA-A.md"))
+        os.symlink(os.path.join(self.r.PASSAGGI, "PROVA-A.letta.md"), os.path.join(self.r.PASSAGGI, "PROVA-A.md"))
+        os.utime(os.path.join(self.r.PASSAGGI, "PROVA-A.letta.md"), (self.ora.t, self.ora.t))
+        self.assertIsNotNone(self.r.g_freno("PROVA-A"))  # collegamento alla .letta fresca: non conta
+
+    def test_79_nota_fresca_oltre_il_tetto_frena(self):
+        for m in (18, 14, 9, 4):
+            self.riavviato_fa(m * 60)
+        self.pronta(nota_fa_s=60)
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x"), 10)
+        self.assertEqual(self.inviati, [])
+        self.assertIn("FRENO PROVA-A ttys002: 4 riavvii verificati negli ultimi 20 min", self.log())
+        self.assertIn("tetto 4: vale anche con la nota fresca", self.log())
+
+    def test_80_tre_con_nota_fresca_passa_il_quarto_no(self):
+        for m in (18, 14, 9):
+            self.riavviato_fa(m * 60)
+        self.pronta(nota_fa_s=30)
+        self.assertIsNone(self.r.g_freno("PROVA-A"))
+
+    def test_81_attendi_nota_scritta_durante_l_attesa(self):
+        """Con --attendi al lancio vale solo il tetto: la nota arriva a metà attesa e il riavvio passa."""
+        self.riavviato_fa(15 * 60)
+        self.riavviato_fa(5 * 60)
+        self.stato = "idle"
+        self.trascrivi(FINE)
+
+        def gancio(o):
+            if o.dormito == 20:
+                self.nota(fa_s=0, nome="PROVA-A")
+        self.ora.gancio = gancio
+        self.assertEqual(self.lancia("PROVA-A", TTY, "/tmp/x", "--prova", "--attendi", "3"), 0)
+        self.assertIn("FRENO SALTATO PROVA-A", self.log())
+
+    def test_82_tetto_spento(self):
+        self.riavviato_fa(15 * 60)
+        self.riavviato_fa(5 * 60)
+        self.pronta(nota_fa_s=60)
+        self.r.FRENO_TETTO = 2  # <= FRENO_N: eccezione spenta, freno come prima
+        self.assertIsNotNone(self.r.g_freno("PROVA-A"))
 
 
 if __name__ == "__main__":

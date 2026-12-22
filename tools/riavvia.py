@@ -74,6 +74,12 @@ negli ultimi FRENO_S secondi, il riavvio è rifiutato: riga FRENO nel log, uscit
 continuo ha un guasto (nota che non regge, guardia che scatta in giro): lo guarda il coordinatore, non un altro
 riavvio. Misura sul log 11-21/11: 317 riavvii veri, mai 3 dello stesso nome in 20 min → soglia 2 in 20 min.
 Controllato al lancio e di nuovo subito prima dell'invio (con --attendi un altro riavvio può arrivare nel frattempo).
+Eccezione (sì utente 22/12 01:29): il freno NON scatta se NOME ha appena scritto la nota di passaggio (NOME.md, non
+ancora letta, scritta da al massimo NOTA_MAX_S): agenti sani che chiudono passi brevi non perdono 15-20 min. Riga
+«FRENO SALTATO NOME: nota fresca» nel log. Tetto: con FRENO_TETTO riavvii verificati nella finestra il freno scatta
+anche con la nota fresca (un giro senza fine resta fermato). Nota: ogni riavvio che riesce ha già la nota fresca
+(guardia della nota), quindi in pratica i riavvii riusciti diventano FRENO_TETTO in FRENO_S, non più FRENO_N.
+Con --attendi al lancio vale solo il tetto (la nota può arrivare durante l'attesa); il controllo intero è prima dell'invio.
 
 Variabili d'ambiente (solo per le prove; senza, valori normali):
   RIAVVIA_BLOCCO_S=N      blocco per scheda in secondi (normale 300) — 10 riavvii di fila nelle prove
@@ -83,6 +89,8 @@ Variabili d'ambiente (solo per le prove; senza, valori normali):
                           senza --model qui, il modello è quello della sessione vecchia (trascrizione), se no il predefinito
   RIAVVIA_FRENO_N=N       riavvii verificati già fatti che fanno scattare il freno (normale 2; 0 = freno spento)
   RIAVVIA_FRENO_S=N       finestra del freno in secondi (normale 1200)
+  RIAVVIA_FRENO_TETTO=N   riavvii verificati oltre i quali il freno scatta anche con la nota fresca (normale 4;
+                          <= FRENO_N = eccezione spenta)
   RIAVVIA_PROVA=1         consente --sup su una sessione di prova il cui nome comincia per PROVA-
                           (manda «/riparti <nome in minuscolo>», come «/riparti superagente» per il SUP)
 """
@@ -119,6 +127,8 @@ BLOCCO_S = int(os.environ.get("RIAVVIA_BLOCCO_S") or 5 * 60)
 _n = os.environ.get("RIAVVIA_FRENO_N")
 FRENO_N = int(_n) if _n not in (None, "") else 2
 FRENO_S = int(os.environ.get("RIAVVIA_FRENO_S") or 20 * 60)
+_t = os.environ.get("RIAVVIA_FRENO_TETTO")
+FRENO_TETTO = int(_t) if _t not in (None, "") else 4
 SVUOTA = "\x0b\x15"          # Ctrl-K + Ctrl-U: cancella a destra e a sinistra del cursore (a inizio/fine riga unisce)
 SEGNO = "QZXRIAVVIO"         # segno scritto dopo lo svuotamento: deve restare da solo nella casella
 ATTESA_OCCUPATA_S = 600      # quanto aspettare che un comando in coda parta, se la sessione lavora
@@ -623,29 +633,54 @@ def riavviato_dopo(nome, tty, t0):
     return next((l.strip() for l in reversed(righe) if chiave in l and l[:19] >= dal), None)
 
 
-def g_freno(nome):
-    """Freno: NOME riavviato (verificato) già FRENO_N volte negli ultimi FRENO_S secondi → motivo, altrimenti None."""
-    if FRENO_N <= 0:
-        return None
+def riavvii_recenti(nome):
+    """Ore (AAAA-MM-GG HH:MM:SS) dei riavvii verificati di NOME negli ultimi FRENO_S secondi, qualunque tty."""
     dal = datetime.datetime.fromtimestamp(time.time() - FRENO_S).strftime("%Y-%m-%d %H:%M:%S")
     chiave = f" RIAVVIATO {nome} "
     try:
         with open(LOG, encoding="utf-8", errors="replace") as f:
             righe = f.readlines()[-3000:]
     except OSError:
+        return []
+    return [l[:19] for l in righe if chiave in l and ": verificato" in l and l[:19] >= dal]
+
+
+def nota_fresca(nome):
+    """NOME.md c'è, è un file vero (non un collegamento alla .letta) e ha al massimo NOTA_MAX_S secondi."""
+    p = os.path.join(PASSAGGI, f"{nome}.md")
+    if os.path.islink(p) or not os.path.isfile(p):
+        return False
+    return time.time() - os.path.getmtime(p) <= NOTA_MAX_S
+
+
+def g_freno(nome, solo_tetto=False):
+    """Freno: NOME riavviato (verificato) già FRENO_N volte negli ultimi FRENO_S secondi → motivo, altrimenti None.
+    Eccezione: nota di passaggio fresca (nota_fresca), salvo FRENO_TETTO raggiunto. solo_tetto: guarda solo il tetto
+    (al lancio con --attendi, quando la nota può ancora arrivare)."""
+    if FRENO_N <= 0:
         return None
-    fatti = [l[:19] for l in righe if chiave in l and ": verificato" in l and l[:19] >= dal]
+    fatti = riavvii_recenti(nome)
     if len(fatti) < FRENO_N:
         return None
-    return (f"{len(fatti)} riavvii verificati negli ultimi {FRENO_S // 60} min ({', '.join(x[11:16] for x in fatti)}): "
-            f"qualcosa non va, lo guarda il coordinatore")
+    motivo = (f"{len(fatti)} riavvii verificati negli ultimi {FRENO_S // 60} min ({', '.join(x[11:16] for x in fatti)}): "
+              f"qualcosa non va, lo guarda il coordinatore")
+    if len(fatti) >= max(FRENO_TETTO, FRENO_N):
+        return motivo + (f" (tetto {FRENO_TETTO}: vale anche con la nota fresca)" if FRENO_TETTO > FRENO_N else "")
+    if solo_tetto or nota_fresca(nome):
+        return None
+    return motivo
 
 
-def frena(nome, tty):
-    m = g_freno(nome)
+def frena(nome, tty, solo_tetto=False):
+    m = g_freno(nome, solo_tetto)
     if m:
         registra(f"FRENO {nome} {tty_corto(tty)}: {m}")
         esci(f"NIENTE RIAVVIO di {nome} (freno): {m}", 10)
+    if not solo_tetto and FRENO_N > 0:
+        n = len(riavvii_recenti(nome))
+        if n >= FRENO_N:
+            registra(f"FRENO SALTATO {nome} {tty_corto(tty)}: nota fresca ({n} riavvii verificati negli ultimi "
+                     f"{FRENO_S // 60} min, tetto {FRENO_TETTO})")
 
 
 def riavviato_prima(nome, tty, t0):
@@ -980,7 +1015,7 @@ def main(a):
     if modello == "auto":
         modello = None
 
-    frena(nome, tty)
+    frena(nome, tty, solo_tetto=bool(attendi))  # con --attendi la nota può arrivare durante l'attesa
     t0 = time.time()
     fine = t0 + attendi * 60
     sid0 = sid_atteso or (sid_su(nome, tty) if attendi else None)
