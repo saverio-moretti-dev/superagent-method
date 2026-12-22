@@ -471,7 +471,12 @@ class SchedeMorte(unittest.TestCase):
         for nome in ("APPLESCRIPT", "LEGGI_SCHEDA"):
             righe = [r for r in getattr(rv, nome) if "tty of t is" in r]
             self.assertTrue(righe, nome)
-            self.assertTrue(all("and (count of processes of t) > 0" in r for r in righe), nome)
+            for r in righe:  # dead tab out; live tab in, also idle after /exit (busy = false: failed restarts 22/12 21:37)
+                cond = r.split(" and ", 1)[1].split(" then")[0]
+                for busy, n, viva in ((False, 0, False), (False, 2, True), (True, 4, True)):
+                    py = cond.replace("(count of processes of t)", str(n)).replace("busy of t", str(busy))
+                    self.assertNotIn(" of ", py, nome + ": unknown condition " + cond)
+                    self.assertEqual(eval(py, {"__builtins__": {}}), viva, f"{nome} busy={busy} processes={n}")
 
 
 class Integrazione(unittest.TestCase):
