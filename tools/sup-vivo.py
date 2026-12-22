@@ -12,7 +12,7 @@ what to do, and does at most one thing:
 
 It never renames, closes or kills anything (two-coordinator cases stay with nomi_sup.py and the coordinator).
 Off switch: create the file given by --spento (default ~/.claude/passaggi/SUP-VIVO.spento), or
-`launchctl bootout gui/$(id -u)/com.sembrana.sup-vivo`.
+`launchctl bootout gui/$(id -u)/<label of the launchd job>`.
 
 Every path and the name are arguments, so tests run on a fake session (PROVA-SUPVIVO) and never on the live one.
 """
@@ -288,7 +288,7 @@ def argomenti(argv=None):
     p.add_argument("--spento", default=None)
     p.add_argument("--allarme", default=None)
     p.add_argument("--stato-dir", default=os.path.join(CASA, ".claude", "consumo", "sup-vivo"))
-    p.add_argument("--log", default=os.path.join(CASA, "Library", "Logs", "SEM Brana", "sup-vivo.log"))
+    p.add_argument("--log", default=os.path.join(CASA, "Library", "Logs", "sup-vivo.log"))
     p.add_argument("--url", default="https://api.anthropic.com")
     p.add_argument("--rete-ko", default=None, help="se questo file esiste la rete si considera assente (prove)")
     p.add_argument("--secco", action="store_true", help="decide e scrive il .command ma non apre niente")
